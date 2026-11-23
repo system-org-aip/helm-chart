@@ -177,3 +177,44 @@ ingressRoute:
 # Arbitrary manifests (Job, Role, RoleBinding, etc.).
 # A string item is rendered through tpl, an object item is emitted as is.
 extraObjects: []
+
+# One-shot Jobs: migrations, seeding, imports (templates/job.yaml). Job name:
+# <fullname>-<name>. With inheritPod (default true) the Job takes from app: image,
+# serviceAccountName, podAnnotations (e.g. Vault agent), podSecurityContext,
+# securityContext, nodeSelector, affinity, runtime/priority class, imagePullSecrets,
+# env and envFrom; every field below overrides or extends them (env/envFrom/
+# podAnnotations are merged). Pod labels never include the app selector labels.
+jobs: []
+#  - name: schema
+#    # Argo CD hook phase (PreSync, Sync, PostSync, SyncFail); empty: an ordinary Job
+#    # (immutable: change its name to run it again).
+#    hook: PreSync
+#    hookDeletePolicy: BeforeHookCreation
+#    syncWave: "0"
+#    backoffLimit: 0
+#    activeDeadlineSeconds: 1800
+#    ttlSecondsAfterFinished:
+#    inheritPod: true
+#    image: {}            # name/tag/pullPolicy; empty: app.image
+#    command: [sh, -ec, "./migrate.sh"]
+#    args: []
+#    env: []              # appended to app.env
+#    envFrom: []          # appended to app.envFrom
+#    resources: {}
+#    # Files mounted read-only at filesMountPath from ConfigMap <fullname>-<name>-files
+#    # (a hook of the same phase, one sync wave earlier).
+#    files:
+#      tiers.json: |
+#        [{"slug": "small"}]
+#    filesMountPath: /config
+#    volumes: []
+#    volumeMounts: []
+#    podAnnotations: {}
+#    podLabels: {}
+#    annotations: {}      # Job metadata
+#    serviceAccountName: ""
+#    podSecurityContext: {}
+#    securityContext: {}
+#    nodeSelector: {}
+#    affinity: {}
+#    tolerations: []

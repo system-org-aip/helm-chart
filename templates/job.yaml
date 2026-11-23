@@ -1,0 +1,170 @@
+{{- /*
+One-shot Jobs (migrations, seeding, imports), see "jobs" in values.yaml.
+By default a Job reuses the app pod settings: image, service account, pod annotations
+(e.g. Vault agent), security contexts, placement, image pull secrets and env. Pod labels
+never include the app selector labels, so Services do not route to Job pods.
+*/}}
+{{- range .Values.jobs }}
+{{- $job := . }}
+{{- $name := printf "%s-%s" (include "universal.fullname" $) .name }}
+{{- $inherit := ne .inheritPod false }}
+{{- $hookAnnotations := dict }}
+{{- if .hook }}
+{{- $_ := set $hookAnnotations "argocd.argoproj.io/hook" .hook }}
+{{- $_ := set $hookAnnotations "argocd.argoproj.io/hook-delete-policy" (.hookDeletePolicy | default "BeforeHookCreation") }}
+{{- end }}
+{{- if .files }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-files
+  namespace: {{ include "universal.namespace" $ }}
+  labels:
+    {{- include "universal.labels" $ | nindent 4 }}
+  {{- if .hook }}
+  annotations:
+    {{- toYaml $hookAnnotations | nindent 4 }}
+    {{- /* Created before the Job of the same hook phase. */}}
+    argocd.argoproj.io/sync-wave: {{ sub (int (.syncWave | default 0)) 1 | quote }}
+  {{- end }}
+data:
+  {{- range $file, $content := .files }}
+  {{ $file }}: {{ $content | quote }}
+  {{- end }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ include "universal.namespace" $ }}
+  labels:
+    {{- include "universal.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ .name }}
+  {{- if or .hook .annotations }}
+  annotations:
+    {{- with $hookAnnotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+    {{- if .hook }}
+    argocd.argoproj.io/sync-wave: {{ .syncWave | default 0 | quote }}
+    {{- end }}
+    {{- with .annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+spec:
+  backoffLimit: {{ .backoffLimit | default 0 }}
+  {{- with .activeDeadlineSeconds }}
+  activeDeadlineSeconds: {{ . }}
+  {{- end }}
+  {{- if not (kindIs "invalid" .ttlSecondsAfterFinished) }}
+  ttlSecondsAfterFinished: {{ .ttlSecondsAfterFinished }}
+  {{- end }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        app.kubernetes.io/component: {{ .name }}
+        {{- with .podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- $podAnnotations := merge (dict) (.podAnnotations | default dict) (ternary ($.Values.app.podAnnotations | default dict) dict $inherit) }}
+      {{- with $podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ .serviceAccountName | default ($.Values.app.serviceAccountName | default (include "universal.serviceAccountName" $)) }}
+      {{- if $inherit }}
+      {{- if kindIs "bool" $.Values.app.automountServiceAccountToken }}
+      automountServiceAccountToken: {{ $.Values.app.automountServiceAccountToken }}
+      {{- end }}
+      {{- with $.Values.app.runtimeClassName }}
+      runtimeClassName: {{ . | quote }}
+      {{- end }}
+      {{- with $.Values.app.priorityClassName }}
+      priorityClassName: {{ . | quote }}
+      {{- end }}
+      {{- end }}
+      {{- with (.podSecurityContext | default (ternary $.Values.app.podSecurityContext dict $inherit)) }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (.nodeSelector | default (ternary $.Values.app.nodeSelector dict $inherit)) }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with (.affinity | default (ternary $.Values.app.affinity dict $inherit)) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- if or ($.Values.secretDockerconfigjson.enabled) ($.Values.app.imagePullSecrets) }}
+      imagePullSecrets:
+      {{- if $.Values.secretDockerconfigjson.enabled }}
+        - name: {{ include "universal.fullname" $ }}-dockerconfigjson
+      {{- end }}
+      {{- with $.Values.app.imagePullSecrets }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- end }}
+      {{- if or .files .volumes }}
+      volumes:
+        {{- if .files }}
+        - name: files
+          configMap:
+            name: {{ $name }}-files
+        {{- end }}
+        {{- with .volumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: {{ .name }}
+          {{- $image := .image | default dict }}
+          image: "{{ $image.name | default $.Values.app.image.name }}{{ with ($image.tag | default (ternary $.Values.app.image.tag "" (not $image.name))) }}:{{ . }}{{ end }}"
+          imagePullPolicy: {{ $image.pullPolicy | default ($.Values.app.image.pullPolicy | default "IfNotPresent") }}
+          {{- with .command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with (.securityContext | default (ternary $.Values.app.securityContext dict $inherit)) }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- $env := concat (ternary ($.Values.app.env | default list) list $inherit) (.env | default list) }}
+          {{- with $env }}
+          env:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- $envFrom := concat (ternary ($.Values.app.envFrom | default list) list $inherit) (.envFrom | default list) }}
+          {{- with $envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if or .files .volumeMounts }}
+          volumeMounts:
+            {{- if .files }}
+            - name: files
+              mountPath: {{ .filesMountPath | default "/config" }}
+              readOnly: true
+            {{- end }}
+            {{- with .volumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- with .resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}
