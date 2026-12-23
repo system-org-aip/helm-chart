@@ -90,6 +90,31 @@ initContainers:
     args:
       {{- toYaml . | nindent 6 }}
     {{- end }}
+    {{- /* Always: native sidecar (Kubernetes 1.29+), runs alongside the main container and stops after it. */}}
+    {{- with .restartPolicy }}
+    restartPolicy: {{ . }}
+    {{- end }}
+    {{- with .ports }}
+    ports:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- /* Probes and lifecycle are valid only for native sidecars (restartPolicy: Always). */}}
+    {{- with .startupProbe }}
+    startupProbe:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .readinessProbe }}
+    readinessProbe:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .livenessProbe }}
+    livenessProbe:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
+    {{- with .lifecycle }}
+    lifecycle:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     {{- with .securityContext }}
     securityContext:
       {{- toYaml . | nindent 6 }}
@@ -113,7 +138,7 @@ initContainers:
   {{- end }}
 {{- end }}
 containers:
-  - name: {{ include "universal.fullname" . }}
+  - name: {{ .Values.app.containerName | default (include "universal.fullname" .) }}
     image: "{{ .Values.app.image.name }}{{ if .Values.app.image.tag }}:{{ .Values.app.image.tag }}{{ end }}"
     imagePullPolicy: {{ .Values.app.image.pullPolicy }}
     {{- with .Values.app.securityContext }}
