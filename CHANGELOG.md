@@ -1,6 +1,11 @@
 # Changelog
 All notable changes to this chart will be documented in this file.
 
+## [1.9.0] - 2026-12-23
+- app.persistentVolumeClaimRetentionPolicy для StatefulSet (whenScaled/whenDeleted; рендерится только если задан).
+- initContainers: restartPolicy (Always — нативный sidecar, работает рядом с основным контейнером и останавливается после него), ports, startupProbe, readinessProbe, livenessProbe, lifecycle.
+- app.containerName: имя основного контейнера (по умолчанию universal.fullname, как раньше).
+
 ## [1.8.0] - 2026-11-23
 - jobs: одноразовые Job (миграции, seed, импорт), опционально Argo CD hook (hook, hookDeletePolicy, syncWave). По умолчанию наследуют настройки пода app: образ, serviceAccount, podAnnotations (Vault), securityContext, размещение, imagePullSecrets, env/envFrom (inheritPod: false отключает). files: ConfigMap с файлами, монтируется в filesMountPath (по умолчанию /config). Pod Job не получает selector labels приложения.
 

@@ -41,6 +41,8 @@ app:
   priorityClassName: "" # e.g. a negative-value class for capacity placeholders
   terminationGracePeriodSeconds: # empty - Kubernetes default (30)
   updateStrategy: {} # if kind == "StatefulSet", e.g. { type: OnDelete }
+  persistentVolumeClaimRetentionPolicy: {} # if kind == "StatefulSet", e.g. { whenScaled: Retain, whenDeleted: Delete }
+  containerName: "" # main container name; empty - universal.fullname
   lifecycle: {} # main container lifecycle (preStop/postStart)
   podSecurityContext: {} # for pod level
   securityContext: {} # for container level
@@ -78,7 +80,7 @@ app:
     targetMemory: ""
     targetCPU: ""
   sidecarContainers: [] # for list of are sidecars
-  initContainers: [] # for list of are init
+  initContainers: [] # for list of are init; restartPolicy: Always makes a native sidecar (startupProbe/readinessProbe/livenessProbe/lifecycle/ports allowed)
 
 service:
   enabled: true
